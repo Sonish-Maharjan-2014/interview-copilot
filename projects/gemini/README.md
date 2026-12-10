@@ -27,6 +27,7 @@ Google Meet tab ──(tab audio)──► Browser (VAD splits speech into phras
 
 ## Requirements
 - Python 3.10+
+- Node.js 20.19+ or 22.12+, used to build the React UI. If `npm` isn't on your PATH, `run.sh` picks up Node from nvm.
 - **Google Chrome** or Edge. Tab-audio capture is a Chromium feature.
 - A Gemini API key from <https://aistudio.google.com/apikey>
 
@@ -34,13 +35,15 @@ Google Meet tab ──(tab audio)──► Browser (VAD splits speech into phras
 ```bash
 cd gemini
 cp .env.example .env        # then put your key in GEMINI_API_KEY=
-./run.sh                    # creates .venv on first run and starts the server
+./run.sh                    # first run: creates .venv, installs & builds the React UI, starts the server
 ```
 Open **http://localhost:8000** in Chrome. If you don't want to use `.env`, you can paste the key in **⚙️ Settings** instead.
+`run.sh` rebuilds the UI automatically whenever files in `frontend/` change.
 
 Manual alternative:
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+(cd frontend && npm install && npm run build)
 .venv/bin/uvicorn server.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -69,12 +72,41 @@ PDF text is extracted locally. Scanned or image-only PDFs and images (PNG/JPG/WE
 
 ## Project layout
 ```
-server/main.py   FastAPI backend (Gemini transcription + streaming answers, serves the UI)
-web/index.html   UI
-web/app.js       Tab/mic capture, VAD, WAV encoding, transcript & answer logic
-web/style.css    Styles
-run.sh           One-command setup & start
+server/                      FastAPI backend (Python)
+  main.py                    App setup: registers routers, serves the built React UI
+  config.py                  Settings from .env (models, limits, paths)
+  gemini.py                  Gemini client, low-latency "thinking" config, retries, error mapping
+  prompts.py                 All prompt text + answer-prompt builder (reference-doc budget)
+  schemas.py                 Request/response models
+  routes/                    HTTP endpoints (thin layer)
+    meta.py                  GET  /api/health, /api/models
+    transcription.py         POST /api/transcribe
+    answers.py               POST /api/answer (streaming)
+    documents.py             POST /api/extract
+  services/                  Business logic
+    transcription.py         Audio phrase → text + "is question?"
+    answering.py             Streams suggested answers
+    documents.py             PDF / DOCX / text / image text extraction
+
+frontend/                    React + TypeScript UI (Vite)
+  src/App.tsx                Wires hooks and components together, auto-answer logic
+  src/components/            TopBar, TranscriptPanel, AnswerPanel, SettingsDialog,
+                             DocumentLibrary, Markdown, ToastProvider
+  src/hooks/                 useSettings, useTranscript, useAnswer, useAudioCapture, useToast, useLatest
+  src/lib/api.ts             Typed API client
+  src/lib/audio/             SpeechSegmenter (VAD) and WAV encoder
+  src/lib/options.ts         Select options and shared constants
+  src/types.ts               Shared types
+run.sh                       One-command setup, UI build and start
 ```
+
+## Development
+Run the API and the Vite dev server (hot reload) side by side:
+```bash
+.venv/bin/uvicorn server.main:app --reload --port 8000   # terminal 1
+cd frontend && npm run dev                               # terminal 2 → http://localhost:5173
+```
+Vite proxies `/api` to port 8000. Use `npm run lint` and `npm run build` in `frontend/` to lint and type-check.
 
 ## Privacy & fair use
 Audio phrases and your profile text are sent to the Google Gemini API and nowhere else. The server only listens on `127.0.0.1`. Recording laws and interview rules vary, so get the consent you need and follow the interviewer's policies.
