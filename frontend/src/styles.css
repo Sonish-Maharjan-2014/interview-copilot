@@ -13,11 +13,13 @@
   --me: #22c1a7;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+#root {
   display: flex;
   flex-direction: column;
 }
